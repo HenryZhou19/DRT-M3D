@@ -1,0 +1,127 @@
+config:  # main config (in this file) overrides additional configs
+  additional:  # add additional config file paths --- the order matters (later ones overwrite previous ones, then the main config (this file) overwrites them, and finally the command line arguments overwrite all)
+  - configs/defaults/shared.yaml
+  - configs/defaults/train.yaml
+  - configs/defaults/email.yaml
+
+info:
+  output_dir: ./outputs/DefaultTask_drtm3d_seg_class
+  project_name: breast-mamba-3d-seg-class
+  name_tags: [special.extra_name, data.dataset_tag, data.fold, model.model_tag, info.batch_info]
+  wandb:
+    wandb_watch_model: False
+
+data:
+  dataset: paired_breast_nnunet_3d  # XXX: !!!
+  dataset_tag: DefaultTask
+  fold: all
+  dataset_directory: data/1_mamba_3d_breast/nnUNet_preprocessed/Task800
+  plans_file_name: nnUNetPlansv2.1_plans_3D.pkl
+  ### plans_per_stage {0: {'batch_size': 2, 'num_pool_per_axis': [3, 5, 5], 'patch_size': array([ 56, 160, 192]), 'median_patient_size_in_voxels': array([ 58, 160, 215]), 'current_spacing': array([3.        , 0.74804699, 0.74804699]), 'original_spacing': array([3.        , 0.74804699, 0.74804699]), 'do_dummy_2D_data_aug': True, 'pool_op_kernel_sizes': [[1, 2, 2], [1, 2, 2], [2, 2, 2], [2, 2, 2], [2, 2, 2]], 'conv_kernel_sizes': [[1, 3, 3], [1, 3, 3], [3, 3, 3], [3, 3, 3], [3, 3, 3], [3, 3, 3]]}}
+  oversample_foreground_percent: 0.33
+
+env:
+  num_workers: 8
+  prefetch_factor: 2
+
+amp:
+  amp_mode: bf16  # bf16, fp16
+
+model:
+  model_choice: seg_class_drtm3d
+  model_tag: drtm3d_patch4_seg_class
+  ema:
+    ema_enabled: True
+    ema_update_every: 5
+    ema_primary_criterion: False
+  in_channels: 1
+  max_input_size: [512, 512, 512]  
+  patch_size: [2, 4, 4]
+  embed_dim: 192
+  pos_embed_mode: scalable_sinusoidal
+  # l_reg_num: 0
+  # h_reg_num: 0
+  # w_reg_num: 0
+  n_mamba_per_block: 1
+  mamba_block_type: mamba  # mamba, mamba2
+  full_12_scan: False  # XXX
+  macro_block_num: 6  # 12
+  mamba_3d_forward_type: serial  # serial, parallel
+  # head_layers: 1
+  # decoder_additional_blocks: 2
+  # decoder_dim: 192  # XXX: NEW
+  # mask_prob: 0.8
+  # mask_chain: [4, 1, 1]
+  final_norm: True
+  seg_classes: 3  # 3 or 4
+  final_dim: 512
+  class_head_layers: 3
+  case_classes: 3
+  # seg_additional_blocks: 2
+  # class_additional_blocks: 2
+  pool_kernel: [2, 4, 4]
+  light_embed_mult: 2
+
+criterion:
+  criterion_choice: seg_class_3d_paired  # default as 'model.model_choice'
+  loss: dc_and_ce-ce
+  primary_criterion: case_ce_loss  # null (None) to use loss as primary_criterion
+  primary_criterion_higher_better: False  # XXX: important for choosing best model
+  check_seg_label_for_case: True
+  seg_loss_weight: 1.0
+  class_loss_weight: 0.1
+
+trainer:
+  ## batch_control
+  trainer_batch_size_per_rank: 2
+  sync_lr_with_batch_size: 16  # XXX: if > 0, sync lr with batchsize (lr_real = lr_config * batch_size_total[all_ranks, grad_accumulation] / sync_lr_with_batch_size)
+  grad_accumulation: 4  # positive integer (keep it '1' in most cases)
+  ## batch_control ends
+  trainer_choice: default
+  resume: null  # if setting to an existing cfg.yaml, make sure critical params(model, data, optimizer, scheduler, ...) are the same
+  pretrained_models:  # None or a dict of pretrained models {name1: path1, name2: path2, ...}
+    pretrained_mamba_3d_model: null
+  load_from_ema: False  # XXX
+  epochs: 50
+  optimizer:
+    optimizer_choice: adamw  # adamw, sgd
+    adamw_eps: 1.0e-15
+    sgd_momentum: 0.9
+    lr_default: 1.0e-3
+    wd_default: 1.0e-1
+    # param_groups:
+    #   lr_backbone: 4.0e-4
+    #   wd_backbone: 1.0e-2
+    #   lr_head: 1.0e-4
+    #   wd_head: 1.0e-4
+    max_grad_norm: 1.0  # <= 0 means no gradient clipping
+    freeze_modules: []  # [submodule_name1, submodule_name2, ...]
+    scheduler:
+      scheduler_choice: cosine  # multistep, cosine, linear, cosine_restart
+      lr_milestones_epochs: [10, 20] # only for scheduler_choice == 'multistep' [50, 100]
+      lr_milestones_steps: null # only for scheduler_choice == 'multistep', if lr_milestones_steps is not None, override lr_milestones_epochs
+      lr_decay_gamma: 0.1  # only for scheduler_choice == 'multistep'
+      lr_first_cycle_epochs: 10  # only for scheduler_choice == 'cosine_restart'
+      lr_first_cycle_steps: null  # only for scheduler_choice == 'cosine_restart'
+      lr_cycle_mult: 1.0  # only for scheduler_choice == 'cosine_restart'
+      lr_cycle_gamma: 1.0  # only for scheduler_choice == 'cosine_restart'
+      warmup_epochs: 1
+      warmup_steps: -1  # if warmup_steps >= 0, override warmup_epochs
+      lr_min_factor: 0.01  # lr_min = lr_default * lr_min_factor
+      # warmup_type: linear  # default
+
+sweep:
+  sweep_enabled: True
+  sweep_params:  # use '//' as the connector for sub-params
+    trainer//epochs: [50, 50, 50]
+    trainer//optimizer//lr_default: [1.0e-3]
+    trainer//pretrained_models//pretrained_mamba_3d_model:
+    ## - CKPT_PATH
+    - outputs/DefaultTask_drtm3d_pretrain/2025-09-21-01-55-18_Default_DefaultTask_all_drtm3d_patch4_16=2x4x2/checkpoint_last_epoch_500.pth
+    ## not using pretrained model
+    - null
+    # model//pos_embed_mode: [learnable]
+    # model//decoder_all_mask: [True]
+    # model//mamba_block_type: [mamba, mamba2]
+    # trainer//checkpoint_keep_interval: [50]
+  # sweep_skip_indices: [0]
