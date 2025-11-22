@@ -148,9 +148,9 @@ bash scripts/inference.sh -d 0 -c configs/sliding_window_infer_seg_class_3d_unil
 If you find our paper or this repository useful for your research, please consider citing:
 ```
 @inproceedings{
-    anonymous2025dualres,
+    zhou2025dualres,
     title={Dual-Res Tandem Mamba-3D: Bilateral Breast Lesion Detection and Classification on Non-contrast Chest {CT}},
-    author={Zhou, Jiaheng and Fang, Wei and Xie, Luyuan and Zhou, Yanfeng and Xu, Lianyan and Xu, Minfeng and Yang, Ge and Tang, Yuxing},
+    author={Jiaheng Zhou and Wei Fang and Luyuan Xie and Yanfeng Zhou and Lianyan Xu and Minfeng Xu and Ge Yang and Yuxing Tang},
     booktitle={The Thirty-ninth Annual Conference on Neural Information Processing Systems},
     year={2025},
     url={https://openreview.net/forum?id=VkSd42HWil}
